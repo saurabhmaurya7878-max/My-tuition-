@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "CenterSettings": {
+      "title": "CenterSettings",
+      "description": "Tuition center configuration and initial admin ownership record.",
+      "type": "object",
+      "properties": {
+        "centerName": {
+          "type": "string",
+          "description": "Display name of the tuition center (2 to 80 chars)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the founding admin."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "Lowercase verified email of the founding admin."
+        },
+        "upiId": {
+          "type": "string",
+          "description": "Optional UPI ID for fee collection reference."
+        },
+        "defaultMonthlyFee": {
+          "type": "integer",
+          "description": "Default monthly tuition fee in INR."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when center was initialized (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "centerName",
+        "ownerUid",
+        "ownerEmail",
+        "defaultMonthlyFee",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized admin or teacher profile keyed by lowercase Google email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase Google email matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the teacher or admin (2 to 80 chars)."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional contact mobile number."
+        },
+        "subject": {
+          "type": "string",
+          "description": "Optional subjects or batches taught."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["ADMIN", "TEACHER"],
+          "description": "Role-based access control role."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this staff member currently has access."
+        },
+        "uid": {
+          "type": "string",
+          "description": "Optional Firebase Auth UID linked on sign-in."
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID of admin who added this staff record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when staff was added (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "email",
+        "name",
+        "role",
+        "active",
+        "addedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Tuition student profile and fee plan.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Student full name (2 to 80 chars)."
+        },
+        "mobile": {
+          "type": "string",
+          "description": "Student or parent mobile number (10 to 13 digits)."
+        },
+        "className": {
+          "type": "string",
+          "description": "Class or batch name (1 to 40 chars)."
+        },
+        "rollNumber": {
+          "type": "string",
+          "description": "Student roll number (1 to 20 chars)."
+        },
+        "monthlyFee": {
+          "type": "integer",
+          "description": "Monthly fee amount in INR (1 to 500000)."
+        },
+        "admissionDate": {
+          "type": "integer",
+          "description": "Admission date in epoch milliseconds."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether student is actively enrolled."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "Admin UID who created the student record."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when student was created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "name",
+        "mobile",
+        "className",
+        "rollNumber",
+        "monthlyFee",
+        "admissionDate",
+        "active",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FeePayment": {
+      "title": "FeePayment",
+      "description": "Individual fee payment transaction stored separately from student profiles.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "description": "Document ID of the student in /students."
+        },
+        "studentName": {
+          "type": "string",
+          "description": "Snapshot of student name at payment time."
+        },
+        "studentClass": {
+          "type": "string",
+          "description": "Snapshot of student class at payment time."
+        },
+        "studentMobile": {
+          "type": "string",
+          "description": "Snapshot of student mobile at payment time."
+        },
+        "month": {
+          "type": "integer",
+          "description": "Billing month (1 to 12)."
+        },
+        "year": {
+          "type": "integer",
+          "description": "Billing year (2020 to 2050)."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Paid amount in INR (1 to 500000)."
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["CASH", "ONLINE_UPI"],
+          "description": "Payment mode: Cash or Online (UPI)."
+        },
+        "paymentDate": {
+          "type": "integer",
+          "description": "Payment date in epoch milliseconds."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional receipt note or UPI reference."
+        },
+        "recordedByUid": {
+          "type": "string",
+          "description": "UID of teacher/admin who recorded the payment."
+        },
+        "recordedByName": {
+          "type": "string",
+          "description": "Name of teacher/admin who recorded the payment."
+        },
+        "recordedByEmail": {
+          "type": "string",
+          "description": "Email of teacher/admin who recorded the payment."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when payment was recorded (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "studentId",
+        "studentName",
+        "studentClass",
+        "studentMobile",
+        "month",
+        "year",
+        "amount",
+        "paymentMethod",
+        "paymentDate",
+        "recordedByUid",
+        "recordedByName",
+        "recordedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/CenterSettings" },
+      "description": "Tuition center configuration document (center)."
+    },
+    "/staff/{staffEmail}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Admin and teacher access control list keyed by lowercase Google email."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Student roster and monthly fee plans."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/FeePayment" },
+      "description": "Fee payment records stored separately from student profiles."
+    }
+  }
+}

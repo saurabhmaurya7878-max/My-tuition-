@@ -1,0 +1,6 @@
+{
+  "name": "My Tuition",
+  "description": "Complete Tuition Management App for managing students, fee payments, monthly reports, teachers, and role-based access with Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,254 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helper Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() >= 5;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(id) {
+      return id is string && id.size() >= 5 && id.size() <= 128 && id.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrapAdmin() {
+      return isEmailVerified() && callerEmail() == 'saurabhmaurya.7878@gmail.com';
+    }
+
+    function staffDocExists() {
+      return exists(/databases/$(database)/documents/staff/$(callerEmail()));
+    }
+
+    function staffDoc() {
+      return get(/databases/$(database)/documents/staff/$(callerEmail())).data;
+    }
+
+    function isActiveStaff() {
+      return isEmailVerified() &&
+             staffDocExists() &&
+             staffDoc().active == true &&
+             staffDoc().role in ['ADMIN', 'TEACHER'];
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isEmailVerified() &&
+        staffDocExists() &&
+        staffDoc().active == true &&
+        staffDoc().role == 'ADMIN'
+      );
+    }
+
+    function centerExists() {
+      return exists(/databases/$(database)/documents/settings/center);
+    }
+
+    // --- Validation Helpers ---
+    function isValidCenterSettings(data) {
+      return data.centerName is string && data.centerName.size() >= 2 && data.centerName.size() <= 80 &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.ownerEmail is string && isValidEmailId(data.ownerEmail) &&
+             (!('upiId' in data) || (data.upiId is string && data.upiId.size() <= 80)) &&
+             data.defaultMonthlyFee is int && data.defaultMonthlyFee >= 0 && data.defaultMonthlyFee <= 500000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStaff(data, staffEmail) {
+      return data.email is string && data.email == staffEmail && isValidEmailId(data.email) &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+             (!('subject' in data) || (data.subject is string && data.subject.size() <= 60)) &&
+             data.role in ['ADMIN', 'TEACHER'] &&
+             data.active is bool &&
+             (!('uid' in data) || (data.uid is string && data.uid.size() <= 128)) &&
+             data.addedByUid is string && data.addedByUid.size() >= 1 && data.addedByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidStudent(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.mobile is string && data.mobile.matches('^[0-9]{10,13}$') &&
+             data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+             data.rollNumber is string && data.rollNumber.size() >= 1 && data.rollNumber.size() <= 20 &&
+             data.monthlyFee is int && data.monthlyFee >= 1 && data.monthlyFee <= 500000 &&
+             data.admissionDate is int && data.admissionDate > 0 &&
+             data.active is bool &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPayment(data) {
+      return isValidId(data.studentId) &&
+             data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 80 &&
+             data.studentClass is string && data.studentClass.size() >= 1 && data.studentClass.size() <= 40 &&
+             data.studentMobile is string && data.studentMobile.matches('^[0-9]{10,13}$') &&
+             data.month is int && data.month >= 1 && data.month <= 12 &&
+             data.year is int && data.year >= 2020 && data.year <= 2050 &&
+             data.amount is int && data.amount >= 1 && data.amount <= 500000 &&
+             data.paymentMethod in ['CASH', 'ONLINE_UPI'] &&
+             data.paymentDate is int && data.paymentDate > 0 &&
+             (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+             data.recordedByUid is string && data.recordedByUid.size() >= 1 && data.recordedByUid.size() <= 128 &&
+             data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80 &&
+             data.recordedByEmail is string && data.recordedByEmail.size() >= 5 && data.recordedByEmail.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- Collection: /settings/{settingId} ---
+    match /settings/{settingId} {
+      // Allow any verified user to probe `center` only when uninitialized; once initialized, only active staff or admin can read.
+      allow get: if isEmailVerified() && settingId == 'center' && (!centerExists() || isActiveStaff() || isBootstrapAdmin());
+      allow list: if false;
+
+      // One-time initialization by first verified user or admin
+      allow create: if isEmailVerified() &&
+                       settingId == 'center' &&
+                       !centerExists() &&
+                       incoming().keys().hasAll(['centerName', 'ownerUid', 'ownerEmail', 'defaultMonthlyFee', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['centerName', 'ownerUid', 'ownerEmail', 'upiId', 'defaultMonthlyFee', 'createdAt', 'updatedAt']) &&
+                       isValidCenterSettings(incoming()) &&
+                       incoming().ownerUid == request.auth.uid &&
+                       incoming().ownerEmail == callerEmail();
+
+      allow update: if settingId == 'center' &&
+                       isAdmin() &&
+                       isValidCenterSettings(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().ownerEmail == existing().ownerEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['centerName', 'upiId', 'defaultMonthlyFee', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- Collection: /staff/{staffEmail} ---
+    match /staff/{staffEmail} {
+      allow get: if isEmailVerified() &&
+                    isValidEmailId(staffEmail) &&
+                    (staffEmail == callerEmail() || isActiveStaff() || isBootstrapAdmin());
+
+      allow list: if isActiveStaff() || isBootstrapAdmin();
+
+      // Admin can create staff; OR founding admin creates their own ADMIN record atomically with /settings/center
+      allow create: if isEmailVerified() &&
+                       isValidEmailId(staffEmail) &&
+                       incoming().keys().hasAll(['email', 'name', 'role', 'active', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['email', 'name', 'phone', 'subject', 'role', 'active', 'uid', 'addedByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStaff(incoming(), staffEmail) &&
+                       incoming().addedByUid == request.auth.uid &&
+                       (
+                         isAdmin() ||
+                         (
+                           !centerExists() &&
+                           existsAfter(/databases/$(database)/documents/settings/center) &&
+                           staffEmail == callerEmail() &&
+                           incoming().role == 'ADMIN' &&
+                           incoming().active == true
+                         )
+                       );
+
+      allow update: if isEmailVerified() &&
+                       isValidEmailId(staffEmail) &&
+                       isValidStaff(incoming(), staffEmail) &&
+                       incoming().email == existing().email &&
+                       incoming().addedByUid == existing().addedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'subject', 'role', 'active', 'uid', 'updatedAt'])
+                         ) ||
+                         (
+                           staffEmail == callerEmail() &&
+                           existing().active == true &&
+                           incoming().uid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isValidEmailId(staffEmail) &&
+                       isAdmin() &&
+                       staffEmail != callerEmail();
+    }
+
+    // --- Collection: /students/{studentId} ---
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (isActiveStaff() || isBootstrapAdmin());
+      allow list: if isActiveStaff() || isBootstrapAdmin();
+
+      allow create: if isValidId(studentId) &&
+                       isAdmin() &&
+                       incoming().keys().hasAll(['name', 'mobile', 'className', 'rollNumber', 'monthlyFee', 'admissionDate', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'mobile', 'className', 'rollNumber', 'monthlyFee', 'admissionDate', 'active', 'createdByUid', 'createdAt', 'updatedAt']) &&
+                       isValidStudent(incoming()) &&
+                       incoming().createdByUid == request.auth.uid;
+
+      allow update: if isValidId(studentId) &&
+                       isAdmin() &&
+                       isValidStudent(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mobile', 'className', 'rollNumber', 'monthlyFee', 'admissionDate', 'active', 'updatedAt']);
+
+      allow delete: if isValidId(studentId) && isAdmin();
+    }
+
+    // --- Collection: /payments/{paymentId} ---
+    match /payments/{paymentId} {
+      allow get: if isValidId(paymentId) && (isActiveStaff() || isBootstrapAdmin());
+      allow list: if isActiveStaff() || isBootstrapAdmin();
+
+      allow create: if isValidId(paymentId) &&
+                       (isActiveStaff() || isBootstrapAdmin()) &&
+                       incoming().keys().hasAll(['studentId', 'studentName', 'studentClass', 'studentMobile', 'month', 'year', 'amount', 'paymentMethod', 'paymentDate', 'recordedByUid', 'recordedByName', 'recordedByEmail', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['studentId', 'studentName', 'studentClass', 'studentMobile', 'month', 'year', 'amount', 'paymentMethod', 'paymentDate', 'note', 'recordedByUid', 'recordedByName', 'recordedByEmail', 'createdAt', 'updatedAt']) &&
+                       isValidPayment(incoming()) &&
+                       incoming().recordedByUid == request.auth.uid &&
+                       exists(/databases/$(database)/documents/students/$(incoming().studentId));
+
+      allow update: if isValidId(paymentId) &&
+                       isAdmin() &&
+                       isValidPayment(incoming()) &&
+                       incoming().studentId == existing().studentId &&
+                       incoming().recordedByUid == existing().recordedByUid &&
+                       incoming().recordedByName == existing().recordedByName &&
+                       incoming().recordedByEmail == existing().recordedByEmail &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['studentName', 'studentClass', 'studentMobile', 'month', 'year', 'amount', 'paymentMethod', 'paymentDate', 'note', 'updatedAt']);
+
+      allow delete: if isValidId(paymentId) && isAdmin();
+    }
+  }
+}
